@@ -1,0 +1,198 @@
+{
+  "name": "CRM – Daily Recorded Activity Report",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "5 18 * * 1-6"
+            }
+          ]
+        }
+      },
+      "name": "Daily report schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "64cd6b7c-dee9-45a0-82e8-c19536484d1e"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "salespersons",
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        240,
+        0
+      ],
+      "id": "65137c57-e21c-49e8-8087-461179f8ce90",
+      "name": "salespersons",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "lead_activities",
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        480,
+        0
+      ],
+      "id": "f4d81a29-163b-4a6f-b315-2bf58fa43919",
+      "name": "lead_activities",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "staff_activities",
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        720,
+        0
+      ],
+      "id": "7c5f41c0-c211-4285-b897-4dfde4fa2b3b",
+      "name": "staff_activities",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "site_visits",
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        960,
+        0
+      ],
+      "id": "ea871122-a05b-4d7b-9689-80ac8e261c74",
+      "name": "site_visits",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=n=>$(n).all().map(x=>x.json).filter(x=>x.id);const day=$now.setZone('Asia/Kolkata').toISODate();const today=t=>!!t&&DateTime.fromISO(t,{setZone:true}).setZone('Asia/Kolkata').toISODate()===day;const staff=rows('salespersons').filter(s=>s.is_active);const a=rows('lead_activities'),g=rows('staff_activities'),v=rows('site_visits');const lines=staff.map(s=>{const own=x=>x.salesperson_id===s.id;const acts=a.filter(x=>own(x)&&x.activity_type!=='repeat_enquiry'&&x.activity_status==='completed'&&today(x.completed_at||x.created_at));const general=g.filter(x=>own(x)&&x.status==='completed'&&today(x.completed_at));const visits=v.filter(x=>own(x)&&x.status==='completed'&&today(x.completed_at));const ongoing=a.filter(x=>own(x)&&x.activity_status==='ongoing').length+g.filter(x=>own(x)&&x.status==='ongoing').length+v.filter(x=>own(x)&&x.status==='ongoing').length;return `${s.full_name}: ${acts.filter(x=>x.activity_type!=='site_visit').length} lead activities, ${general.length} general activities, ${visits.length} visits completed; ${ongoing} currently recorded ongoing.`;});return [{json:{message:['CRM daily recorded activity — '+day,...lines,'Counts reflect recorded work only; missing records do not imply absence. See CRM for details.'].join('\\n').slice(0,3900)}}];"
+      },
+      "name": "Summarize recorded work",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ],
+      "id": "621380ea-c22c-4b42-af5e-27ea77e82a1d"
+    },
+    {
+      "parameters": {
+        "chatId": "<TELEGRAM_MANAGER_CHAT_ID>",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1440,
+        0
+      ],
+      "id": "d7f76781-b4e0-40ed-b247-849880dad176",
+      "name": "Send manager daily report",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "connections": {
+    "Daily report schedule": {
+      "main": [
+        [
+          {
+            "node": "salespersons",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "salespersons": {
+      "main": [
+        [
+          {
+            "node": "lead_activities",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "lead_activities": {
+      "main": [
+        [
+          {
+            "node": "staff_activities",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "staff_activities": {
+      "main": [
+        [
+          {
+            "node": "site_visits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "site_visits": {
+      "main": [
+        [
+          {
+            "node": "Summarize recorded work",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize recorded work": {
+      "main": [
+        [
+          {
+            "node": "Send manager daily report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "active": false
+}

@@ -1,0 +1,101 @@
+table_name,column_name,data_type
+customers,id,uuid
+customers,full_name,text
+customers,phone,text
+customers,email,text
+customers,created_at,timestamp with time zone
+customers,updated_at,timestamp with time zone
+lead_activities,id,uuid
+lead_activities,lead_id,uuid
+lead_activities,salesperson_id,uuid
+lead_activities,contact_method,text
+lead_activities,outcome,text
+lead_activities,notes,text
+lead_activities,next_action,text
+lead_activities,next_action_due_at,timestamp with time zone
+lead_activities,created_at,timestamp with time zone
+lead_activities,activity_type,text
+lead_activities,activity_status,text
+lead_activities,started_at,timestamp with time zone
+lead_activities,completed_at,timestamp with time zone
+lead_activities,followup_status,text
+lead_assignments,id,uuid
+lead_assignments,lead_id,uuid
+lead_assignments,salesperson_id,uuid
+lead_assignments,assigned_by,text
+lead_assignments,assigned_at,timestamp with time zone
+lead_assignments,unassigned_at,timestamp with time zone
+lead_assignments,assignment_reason,text
+leads,id,uuid
+leads,customer_id,uuid
+leads,lead_source,text
+leads,property_type,text
+leads,preferred_location,text
+leads,budget_min,numeric
+leads,budget_max,numeric
+leads,purchase_timeline,text
+leads,requirements_notes,text
+leads,status,text
+leads,qualification_status,text
+leads,priority,text
+leads,priority_score,integer
+leads,created_at,timestamp with time zone
+leads,updated_at,timestamp with time zone
+leads,do_not_contact,boolean
+notification_failures,id,uuid
+notification_failures,lead_id,uuid
+notification_failures,channel,text
+notification_failures,error_message,text
+notification_failures,failed_at,timestamp with time zone
+notification_failures,resolved_at,timestamp with time zone
+properties,id,uuid
+properties,property_name,text
+properties,property_type,text
+properties,location,text
+properties,price,numeric
+properties,bedrooms,integer
+properties,description,text
+properties,features,text
+properties,availability_status,text
+properties,created_at,timestamp with time zone
+properties,updated_at,timestamp with time zone
+reminder_logs,id,uuid
+reminder_logs,lead_id,uuid
+reminder_logs,salesperson_id,uuid
+reminder_logs,reminder_type,text
+reminder_logs,reference_id,uuid
+reminder_logs,sent_at,timestamp with time zone
+salespersons,id,uuid
+salespersons,full_name,text
+salespersons,email,text
+salespersons,phone,text
+salespersons,specialization,text
+salespersons,service_areas,text
+salespersons,is_active,boolean
+salespersons,created_at,timestamp with time zone
+salespersons,updated_at,timestamp with time zone
+salespersons,telegram_chat_id,text
+salespersons,role,text
+salespersons,auth_user_id,uuid
+salespersons,availability_status,text
+salespersons,availability_updated_at,timestamp with time zone
+site_visits,id,uuid
+site_visits,lead_id,uuid
+site_visits,property_id,uuid
+site_visits,salesperson_id,uuid
+site_visits,scheduled_at,timestamp with time zone
+site_visits,status,text
+site_visits,started_at,timestamp with time zone
+site_visits,completed_at,timestamp with time zone
+site_visits,outcome,text
+site_visits,notes,text
+site_visits,created_at,timestamp with time zone
+site_visits,updated_at,timestamp with time zone
+staff_activities,id,uuid
+staff_activities,salesperson_id,uuid
+staff_activities,activity_type,text
+staff_activities,description,text
+staff_activities,status,text
+staff_activities,started_at,timestamp with time zone
+staff_activities,completed_at,timestamp with time zone
+staff_activities,created_at,timestamp with time zone

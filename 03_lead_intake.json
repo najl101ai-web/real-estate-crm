@@ -1,0 +1,831 @@
+{
+  "name": "Real Estate CRM – Intelligent Lead Management",
+  "nodes": [
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "customers",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "=phone",
+              "condition": "eq",
+              "keyValue": "={{ $json.phone }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -3408,
+        176
+      ],
+      "id": "a28b1325-ce46-4139-8091-6bdcc68710f3",
+      "name": "Find Existing Customer",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e3d8b846-3f9c-4a58-8b03-46c0bcf4eeaa",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -3184,
+        176
+      ],
+      "id": "46e24f9f-ff8a-4e87-aa6b-a7568c5e3e89",
+      "name": "Customer Exists?"
+    },
+    {
+      "parameters": {
+        "tableId": "customers",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "=full_name",
+              "fieldValue": "={{ $('Validate & Normalize Lead').item.json.full_name }}"
+            },
+            {
+              "fieldId": "=phone",
+              "fieldValue": "={{ $('Validate & Normalize Lead').item.json.phone }}"
+            },
+            {
+              "fieldId": "=email",
+              "fieldValue": "={{ $('Validate & Normalize Lead').item.json.email }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -2960,
+        272
+      ],
+      "id": "db8509fe-61e3-4ff3-8400-b750ea597a14",
+      "name": "Create New Customer"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -2720,
+        112
+      ],
+      "id": "f2fa50a4-c19a-493f-8197-e0b879a36f9e",
+      "name": "Resolve Customer Record"
+    },
+    {
+      "parameters": {
+        "tableId": "leads",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "customer_id",
+              "fieldValue": "={{$('Resolve Customer Record').item.json.id}}"
+            },
+            {
+              "fieldId": "property_type",
+              "fieldValue": "={{ $('Validate & Normalize Lead').item.json.property_type}}"
+            },
+            {
+              "fieldId": "preferred_location",
+              "fieldValue": "={{ $('Validate & Normalize Lead').item.json.preferred_location }}"
+            },
+            {
+              "fieldId": "budget_min",
+              "fieldValue": "={{ $('Validate & Normalize Lead').item.json.budget_min }}"
+            },
+            {
+              "fieldId": "budget_max",
+              "fieldValue": "={{ $('Validate & Normalize Lead').item.json.budget_max }}"
+            },
+            {
+              "fieldId": "purchase_timeline",
+              "fieldValue": "={{ $('Validate & Normalize Lead').item.json.purchase_timeline }}"
+            },
+            {
+              "fieldId": "lead_source",
+              "fieldValue": "={{ $('Validate & Normalize Lead').first().json.lead_source ?? null }}"
+            },
+            {
+              "fieldId": "requirements_notes",
+              "fieldValue": "={{ $('Validate & Normalize Lead').first().json.requirements_notes ?? null }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -1808,
+        224
+      ],
+      "id": "2db7bca5-af33-475d-aa1c-50be5cc8be01",
+      "name": "Create New Lead"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $json.body;\n\nconst countryCodes = new Set(`\n1 7 20 27 30 31 32 33 34 36 39 40 41 43 44 45\n46 47 48 49 51 52 53 54 55 56 57 58 60 61 62\n63 64 65 66 81 82 84 86 90 91 92 93 94 95 98\n211 212 213 216 218 220 221 222 223 224 225\n226 227 228 229 230 231 232 233 234 235 236\n237 238 239 240 241 242 243 244 245 246 247\n248 249 250 251 252 253 254 255 256 257 258\n260 261 262 263 264 265 266 267 268 269 290\n291 297 298 299 350 351 352 353 354 355 356\n357 358 359 370 371 372 373 374 375 376 377\n378 380 381 382 383 385 386 387 389 420 421\n423 500 501 502 503 504 505 506 507 508 509\n590 591 592 593 594 595 596 597 598 599 670\n672 673 674 675 676 677 678 679 680 681 682\n683 685 686 687 688 689 690 691 692 850 852\n853 855 856 880 886 960 961 962 963 964 965\n966 967 968 970 971 972 973 974 975 976 977\n992 993 994 995 996 998\n`.trim().split(/\\s+/));\n\nfunction normalizePhone(value) {\n  let phone = String(value ?? '')\n    .trim()\n    .replace(/[\\s()-]/g, '');\n\n  if (phone.startsWith('00')) {\n    phone = '+' + phone.slice(2);\n  }\n\n  if (/^[6-9]\\d{9}$/.test(phone)) {\n    phone = '+91' + phone;\n  }\n\n  if (!/^\\+[1-9]\\d{6,14}$/.test(phone)) {\n    throw new Error('Invalid phone number');\n  }\n\n  const digits = phone.slice(1);\n\n  for (let length = 1; length <= 3; length++) {\n    const code = digits.slice(0, length);\n\n    if (countryCodes.has(code)) {\n      return '+' + code + ' ' + digits.slice(length);\n    }\n  }\n\n  throw new Error('Invalid country code');\n}\n\nconst fullName = String(body.full_name ?? '').trim();\n\nif (!fullName) {\n  throw new Error('Customer name is required');\n}\n\nreturn {\n  json: {\n    ...body,\n    full_name: fullName,\n    phone: normalizePhone(body.phone),\n    email: String(body.email ?? '')\n      .trim()\n      .toLowerCase() || null\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -3632,
+        176
+      ],
+      "id": "334bfada-cfa5-4313-8977-9c5faea2e037",
+      "name": "Validate & Normalize Lead"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c13732ea-dc9f-4ee4-938d-013aa18d5086",
+              "leftValue": "={{ $json.is_duplicate }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -2048,
+        112
+      ],
+      "id": "5d6dd9ef-15f5-458e-b1e7-9a346c3012c7",
+      "name": "Duplicate Enquiry?"
+    },
+    {
+      "parameters": {
+        "tableId": "lead_activities",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "lead_id",
+              "fieldValue": "={{ $json.id }}"
+            },
+            {
+              "fieldId": "contact_method",
+              "fieldValue": "inbound_enquiry"
+            },
+            {
+              "fieldId": "outcome",
+              "fieldValue": "repeat_enquiry"
+            },
+            {
+              "fieldId": "notes",
+              "fieldValue": "Customer submitted the same enquiry within 24 hours."
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -1824,
+        16
+      ],
+      "id": "65e8fa30-fad4-44e9-a96f-c5b42e4dd8d9",
+      "name": "Record Repeat Enquiry"
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $json;\n\nconst missingFields = [];\n\nfunction isMissing(value) {\n  return value === null ||\n    value === undefined ||\n    ['', 'unknown', 'not_specified', 'not specified']\n      .includes(String(value).trim().toLowerCase());\n}\n\nif (isMissing(lead.property_type)) {\n  missingFields.push('property_type');\n}\n\nif (isMissing(lead.preferred_location)) {\n  missingFields.push('preferred_location');\n}\n\nconst hasValidBudget = (value) =>\n  !isMissing(value) &&\n  Number.isFinite(Number(value)) &&\n  Number(value) > 0;\n\nif (\n  !hasValidBudget(lead.budget_min) &&\n  !hasValidBudget(lead.budget_max)\n) {\n  missingFields.push('budget');\n}\n\nif (isMissing(lead.purchase_timeline)) {\n  missingFields.push('purchase_timeline');\n}\n\nconst isQualified = missingFields.length === 0;\n\nreturn {\n  json: {\n    ...lead,\n    is_qualified: isQualified,\n    qualification_status: isQualified\n      ? 'qualified'\n      : 'pending',\n    missing_fields: missingFields\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1584,
+        224
+      ],
+      "id": "99ddb49c-8816-4ee6-a70d-d53320eb74dc",
+      "name": "Check Lead Qualification"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "87270c15-7daf-4fee-83d2-597440b3d026",
+              "leftValue": "={{ $json.is_qualified }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -1360,
+        208
+      ],
+      "id": "73603fb5-5e0d-4cb0-93f7-35f08186d492",
+      "name": "Is Lead Qualified?"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "leads",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "qualification_status",
+              "fieldValue": "qualified"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -1136,
+        80
+      ],
+      "id": "92eb06a7-bb3a-412d-b342-df89d7457919",
+      "name": "Update Lead Qualification"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "leads",
+        "returnAll": true,
+        "orderBy": "created_at.desc",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "customer_id",
+              "condition": "eq",
+              "keyValue": "={{$json.id}}"
+            },
+            {
+              "keyName": "created_at",
+              "condition": "gte",
+              "keyValue": "={{ $now.minus({hours:24}).toUTC().toISO() }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -2496,
+        112
+      ],
+      "id": "efbf869a-509c-4fbc-9371-fd5a2ea188c1",
+      "name": "Find Recent Enquiries (24 hrs)",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const incoming = $('Validate & Normalize Lead').first().json;\n\nconst recentLeads = $input.all()\n  .map(item => item.json)\n  .filter(lead => lead.id);\n\nfunction normalizeText(value) {\n  const text = String(value ?? '').trim().toLowerCase();\n\n  return ['', 'unknown', 'not_specified', 'not specified']\n    .includes(text) ? null : text;\n}\n\nfunction normalizeBudget(value) {\n  if (normalizeText(value) === null) return null;\n\n  const number = Number(value);\n\n  return Number.isFinite(number) && number > 0\n    ? number\n    : null;\n}\n\nfunction getRequirements(lead) {\n  return {\n    property_type: normalizeText(lead.property_type),\n    preferred_location: normalizeText(lead.preferred_location),\n    budget_min: normalizeBudget(lead.budget_min),\n    budget_max: normalizeBudget(lead.budget_max),\n    purchase_timeline: normalizeText(lead.purchase_timeline),\n    requirements_notes: normalizeText(lead.requirements_notes)\n  };\n}\n\nconst requirements = getRequirements(incoming);\n\nconst sufficientInformation =\n  requirements.property_type !== null &&\n  requirements.preferred_location !== null &&\n  requirements.purchase_timeline !== null &&\n  (requirements.budget_min !== null ||\n   requirements.budget_max !== null);\n\nconst match = sufficientInformation\n  ? recentLeads.find(lead => {\n      const existing = getRequirements(lead);\n\n      return Object.keys(requirements).every(\n        key => requirements[key] === existing[key]\n      );\n    })\n  : undefined;\n\nreturn [{\n  json: {\n    id: match?.id ?? null,\n    is_duplicate: Boolean(match)\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2272,
+        112
+      ],
+      "id": "56514247-221e-4922-9d4a-921a41a5d1b2",
+      "name": "Compare Enquiries"
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $json;\n\nconst timeline = String(lead.purchase_timeline ?? '')\n  .trim()\n  .toLowerCase();\n\nconst priorityRules = {\n  within_1_month: {\n    priority: 'high',\n    score: 100\n  },\n  within_3_months: {\n    priority: 'medium',\n    score: 60\n  },\n  within_6_months: {\n    priority: 'low',\n    score: 30\n  },\n  more_than_6_months: {\n    priority: 'low',\n    score: 10\n  }\n};\n\nconst result = Object.hasOwn(priorityRules, timeline)\n  ? priorityRules[timeline]\n  : null;\n\nreturn {\n  json: {\n    ...lead,\n    priority: result?.priority ?? null,\n    priority_score: result?.score ?? null,\n    priority_calculated: result !== null\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -912,
+        80
+      ],
+      "id": "22b246cb-c596-4ba5-9087-e84ee8583d18",
+      "name": "Calculate Lead Priority"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "leads",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "priority",
+              "fieldValue": "={{ $json.priority }}"
+            },
+            {
+              "fieldId": "priority_score",
+              "fieldValue": "={{ $json.priority_score }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -688,
+        80
+      ],
+      "id": "ed5c41fc-84e8-4f83-add6-3bc9765e8705",
+      "name": "Save Lead Priority"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst lead = $json;\n\nconst customer = $('Resolve Customer Record').first().json;\nconst qualification = $('Check Lead Qualification').first().json;\n\nconst missingFields = qualification.missing_fields ?? [];\n\nconst priority = lead.priority ?? 'unclassified';\n\nconst priorityIcons = {\n  high: '🔴',\n  medium: '🟡',\n  low: '🟢',\n  unclassified: '⚪'\n};\n\nfunction formatBudget(value) {\n  if (value === null || value === undefined || value === '') {\n    return null;\n  }\n\n  return '₹' + Number(value).toLocaleString('en-IN');\n}\n\nconst min = formatBudget(lead.budget_min);\nconst max = formatBudget(lead.budget_max);\n\nconst budget = min && max\n  ? `${min} - ${max}`\n  : min\n    ? `From ${min}`\n    : max\n      ? `Up to ${max}`\n      : 'Not provided';\n\nconst timeline = lead.purchase_timeline\n  ? lead.purchase_timeline.replace(/_/g, ' ')\n  : 'Not provided';\n\nlet recommendedAction;\n\nif (!qualification.is_qualified) {\n  recommendedAction = 'Contact customer to collect missing information.';\n} else if (priority === 'high') {\n  recommendedAction = 'Assign a salesperson and prioritize immediate contact.';\n} else if (priority === 'medium') {\n  recommendedAction = 'Assign a salesperson and arrange timely contact.';\n} else if (priority === 'low') {\n  recommendedAction = 'Assign a salesperson and plan regular follow-up.';\n} else {\n  recommendedAction = 'Review purchase timeline and determine priority manually.';\n}\n\nconst summary = [\n  `${priorityIcons[priority] ?? '⚪'} NEW LEAD`,\n  '',\n  `Customer: ${customer.full_name ?? 'Unknown'}`,\n  `Phone: ${customer.phone ?? 'Not provided'}`,\n  `Email: ${customer.email ?? 'Not provided'}`,\n  `Source: ${lead.lead_source ?? 'Not specified'}`,\n  '',\n  `Property: ${lead.property_type ?? 'Not provided'}`,\n  `Location: ${lead.preferred_location ?? 'Not provided'}`,\n  `Budget: ${budget}`,\n  `Timeline: ${timeline}`,\n  `Requirements: ${lead.requirements_notes ?? 'None provided'}`,\n  '',\n  `Qualification: ${qualification.is_qualified ? 'Complete' : 'Pending'}`,\n  `Priority: ${priority.toUpperCase()}`,\n  `Assignment: Unassigned`,\n  '',\n  `Missing information: ${missingFields.length ? missingFields.join(', ').replace(/_/g, ' ') : 'None'}`,\n  '',\n  `Recommended action: ${recommendedAction}`,\n  '',\n  `Lead ID: ${lead.id}`\n].join('\\n');\n\nreturn {\n  json: {\n    ...lead,\n    missing_fields: missingFields,\n    recommended_action: recommendedAction,\n    lead_summary: summary\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -464,
+        80
+      ],
+      "id": "686d0cb9-6af5-455f-adb6-d24e3649ae83",
+      "name": "Generate Lead Summary"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "86295362-fb78-4dfa-9886-445e209c2759",
+              "leftValue": "={{ $json.priority ?? '' }}",
+              "rightValue": "high",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -240,
+        32
+      ],
+      "id": "6f7a8538-cc28-4a93-a8d3-b4d63eaea4a0",
+      "name": "Is High Priority?"
+    },
+    {
+      "parameters": {
+        "sendTo": "<MANAGER_NOTIFICATION_EMAIL>",
+        "subject": "={{ '🔴 High-Priority Lead | ' + $json.property_type + ' | ' + $json.preferred_location }}",
+        "message": "=\n{{ (() => {\nconst lead = $json;\nconst customer = $('Resolve Customer Record').first().json;\n\nconst escape = (value) => String(value ?? 'Not provided')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;')\n  .replace(/'/g, '&#39;');\n\nconst money = (value) => value == null\n  ? null\n  : '₹' + Number(value).toLocaleString('en-IN');\n\nconst min = money(lead.budget_min);\nconst max = money(lead.budget_max);\n\nconst budget = min && max\n  ? `${min} - ${max}`\n  : min ? `From ${min}`\n  : max ? `Up to ${max}`\n  : 'Not provided';\n\nconst row = (label, value) => `\n<tr>\n  <td style=\"padding:10px;color:#64748b;border-bottom:1px solid #e2e8f0;width:35%;\">\n    ${label}\n  </td>\n  <td style=\"padding:10px;color:#0f172a;border-bottom:1px solid #e2e8f0;\">\n    ${escape(value)}\n  </td>\n</tr>`;\n\nreturn `\n<div style=\"background:#f1f5f9;padding:24px;font-family:Arial,sans-serif;color:#0f172a;\">\n<div style=\"max-width:650px;margin:auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;\">\n\n  <div style=\"background:#142c46;padding:26px;color:#ffffff;\">\n    <h2 style=\"margin:0;\">REAL ESTATE CRM</h2>\n    <p style=\"margin:8px 0 0;color:#cbd5e1;font-size:13px;\">\n      Automated Lead Management System\n    </p>\n  </div>\n\n  <div style=\"padding:26px;\">\n\n    <p style=\"color:#dc2626;font-size:13px;font-weight:bold;\">\n      🔴 HIGH-PRIORITY ENQUIRY\n    </p>\n\n    <h2 style=\"margin:12px 0;\">\n      New lead requires attention\n    </h2>\n\n    <p style=\"color:#475569;line-height:1.6;\">\n      A new high-priority enquiry has been registered in the CRM and is awaiting salesperson assignment.\n    </p>\n\n    <h3>Customer Information</h3>\n\n    <table style=\"width:100%;border-collapse:collapse;font-size:14px;\">\n      ${row('Name', customer.full_name)}\n      ${row('Phone', customer.phone)}\n      ${row('Email', customer.email)}\n      ${row('Lead Source', lead.lead_source)}\n    </table>\n\n    <h3 style=\"margin-top:28px;\">Property Requirements</h3>\n\n    <table style=\"width:100%;border-collapse:collapse;font-size:14px;\">\n      ${row('Property Type', lead.property_type)}\n      ${row('Location', lead.preferred_location)}\n      ${row('Budget', budget)}\n      ${row('Purchase Timeline', lead.purchase_timeline?.replace(/_/g, ' '))}\n      ${row('Requirements', lead.requirements_notes)}\n    </table>\n\n    <h3 style=\"margin-top:28px;\">Lead Assessment</h3>\n\n    <table style=\"width:100%;border-collapse:collapse;font-size:14px;\">\n      ${row('Qualification', lead.qualification_status)}\n      ${row('Priority', 'HIGH')}\n      ${row('Priority Score', lead.priority_score + '/100')}\n      ${row('Assignment', 'Unassigned')}\n    </table>\n\n    <div style=\"background:#fff7ed;border-left:4px solid #ea580c;padding:16px;margin-top:26px;\">\n      <strong>Recommended Action</strong>\n      <p style=\"margin:8px 0 0;line-height:1.6;\">\n        ${escape(lead.recommended_action)}\n      </p>\n    </div>\n\n    <p style=\"font-size:11px;color:#64748b;margin-top:24px;overflow-wrap:anywhere;\">\n      Lead ID: ${escape(lead.id)}\n    </p>\n\n  </div>\n\n  <div style=\"background:#f8fafc;padding:20px;text-align:center;font-size:12px;color:#64748b;\">\n    This is an automated notification from Real Estate CRM.\n    <br>\n    Internal management communication.\n  </div>\n\n</div>\n</div>`;\n})() }}\n",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "61defd9d-67c0-46b2-ae70-4e1f42cf2bda",
+      "name": "Notify Manager - Gmail",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "<TELEGRAM_MANAGER_GROUP_CHAT_ID>",
+        "text": "={{ $json.lead_summary }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -240,
+        224
+      ],
+      "id": "09bbbd46-05ac-4c5b-bb14-ca2715947057",
+      "name": "Notify Manager - Telegram",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst lead = $('Generate Lead Summary').first().json;\nconst error = $json.error;\n\nreturn {\n  json: {\n    lead_id: lead.id,\n    channel: 'telegram',\n    error_message:\n      typeof error === 'string'\n        ? error\n        : error?.message ?? $json.message ?? 'Unknown Telegram error'\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16,
+        272
+      ],
+      "id": "2702dd5e-d1a0-446e-af72-747e44cb8ad2",
+      "name": "Prepare Telegram Failure"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst lead = $('Generate Lead Summary').first().json;\nconst error = $json.error;\n\nreturn {\n  json: {\n    lead_id: lead.id,\n    channel: 'gmail',\n    error_message:\n      typeof error === 'string'\n        ? error\n        : error?.message ?? $json.message ?? 'Unknown Gmail error'\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        96
+      ],
+      "id": "e09c432c-87e8-4627-a26e-224d23dc8148",
+      "name": "Prepare Gmail Failure"
+    },
+    {
+      "parameters": {
+        "tableId": "notification_failures",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "lead_id",
+              "fieldValue": "={{ $json.lead_id }}"
+            },
+            {
+              "fieldId": "channel",
+              "fieldValue": "={{ $json.channel }}"
+            },
+            {
+              "fieldId": "error_message",
+              "fieldValue": "={{ $json.error_message }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        448,
+        96
+      ],
+      "id": "81cc33e7-5c36-44ec-8c46-ea28498b1447",
+      "name": "Log Notification Failure",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "real-estate-lead-intake",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -3872,
+        176
+      ],
+      "id": "17b10ece-9dff-4921-844a-facb4e47c3f1",
+      "name": "Receive Incoming Lead"
+    }
+  ],
+  "connections": {
+    "Find Existing Customer": {
+      "main": [
+        [
+          {
+            "node": "Customer Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customer Exists?": {
+      "main": [
+        [
+          {
+            "node": "Resolve Customer Record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create New Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create New Customer": {
+      "main": [
+        [
+          {
+            "node": "Resolve Customer Record",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Resolve Customer Record": {
+      "main": [
+        [
+          {
+            "node": "Find Recent Enquiries (24 hrs)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & Normalize Lead": {
+      "main": [
+        [
+          {
+            "node": "Find Existing Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicate Enquiry?": {
+      "main": [
+        [
+          {
+            "node": "Record Repeat Enquiry",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create New Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create New Lead": {
+      "main": [
+        [
+          {
+            "node": "Check Lead Qualification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Lead Qualification": {
+      "main": [
+        [
+          {
+            "node": "Is Lead Qualified?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Lead Qualified?": {
+      "main": [
+        [
+          {
+            "node": "Update Lead Qualification",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Generate Lead Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Recent Enquiries (24 hrs)": {
+      "main": [
+        [
+          {
+            "node": "Compare Enquiries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare Enquiries": {
+      "main": [
+        [
+          {
+            "node": "Duplicate Enquiry?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Lead Qualification": {
+      "main": [
+        [
+          {
+            "node": "Calculate Lead Priority",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Lead Priority": {
+      "main": [
+        [
+          {
+            "node": "Save Lead Priority",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Lead Priority": {
+      "main": [
+        [
+          {
+            "node": "Generate Lead Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Lead Summary": {
+      "main": [
+        [
+          {
+            "node": "Is High Priority?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Notify Manager - Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is High Priority?": {
+      "main": [
+        [
+          {
+            "node": "Notify Manager - Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Manager - Gmail": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Prepare Gmail Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Manager - Telegram": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Prepare Telegram Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Gmail Failure": {
+      "main": [
+        [
+          {
+            "node": "Log Notification Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Telegram Failure": {
+      "main": [
+        [
+          {
+            "node": "Log Notification Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive Incoming Lead": {
+      "main": [
+        [
+          {
+            "node": "Validate & Normalize Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "active": false
+}

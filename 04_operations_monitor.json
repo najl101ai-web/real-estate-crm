@@ -1,0 +1,387 @@
+{
+  "name": "CRM – Consolidated Operations Monitor",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/5 9-17 * * 1-6"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "f0ef8a9d-fa62-4511-a0bf-31d8cd403a64",
+      "name": "Business hours schedule"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "leads",
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        240,
+        0
+      ],
+      "id": "68680c57-9064-4c92-a22f-490860b2680b",
+      "name": "leads",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "lead_assignments",
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        480,
+        0
+      ],
+      "id": "c99ead4e-20d2-43ab-8fc9-58f60bdabd6f",
+      "name": "lead_assignments",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "lead_activities",
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        720,
+        0
+      ],
+      "id": "ee237cf5-8adb-4a3c-a73d-d6d41c2638b9",
+      "name": "lead_activities",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "salespersons",
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        960,
+        0
+      ],
+      "id": "a4c8b5e5-f35e-4d10-80e5-4bd8621242f5",
+      "name": "salespersons",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "reminder_logs",
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        0
+      ],
+      "id": "c7a14cba-e579-471a-a01a-a3d454a51964",
+      "name": "reminder_logs",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "site_visits",
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        0
+      ],
+      "id": "1b1e8408-45e6-4132-bfe2-50996d28a5c4",
+      "name": "site_visits",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=n=>$(n).all().map(x=>x.json).filter(x=>x.id);\nconst now=$now.setZone('Asia/Kolkata'); if(now.weekday===7||now.hour<9||now.hour>=18)return [];\nconst leads=rows('leads'), assignments=rows('lead_assignments'), acts=rows('lead_activities'), staff=rows('salespersons'), logs=rows('reminder_logs'), visits=rows('site_visits');\nconst groups=new Map(); const manager='<TELEGRAM_MANAGER_CHAT_ID>';\nfunction deadline(start,mins){let c=DateTime.fromISO(start,{setZone:true}).setZone('Asia/Kolkata');if(!c.isValid)return null;while(mins>0){let o=c.startOf('day').plus({hours:9}),e=o.plus({hours:9});if(c.weekday===7||c>=e){c=c.plus({days:1}).startOf('day');continue;}if(c<o)c=o;let m=e.diff(c,'minutes').minutes;if(mins<=m)return c.plus({minutes:mins});mins-=m;c=c.plus({days:1}).startOf('day');}return c;}\nfunction emit(l,type,ref,person,chat,label){if(!chat||logs.some(x=>x.reminder_type===type&&x.reference_id===ref))return;let g=groups.get(chat)||{chat,records:[],lines:[]};g.records.push({lead_id:l.id,salesperson_id:person,reminder_type:type,reference_id:ref});g.lines.push(label+' | '+(l.priority||'unclassified')+' | '+l.id);groups.set(chat,g);}\nfunction available(s){return s?.is_active&&s.availability_status==='available'&&now.diff(DateTime.fromISO(s.availability_updated_at||''),'hours').hours<=4&&/^[1-9]\\d*$/.test(s.telegram_chat_id||'');}\nfor(const l of leads){if(l.do_not_contact||['won','lost','closed','dormant'].includes(l.status))continue;let a=assignments.find(x=>x.lead_id===l.id&&!x.unassigned_at),p=l.priority||'unclassified';let s=staff.find(x=>x.id===a?.salesperson_id);if(!a){if(now>=deadline(l.created_at,({high:10,medium:30,low:120})[p]||60))emit(l,'assignment_overdue',l.id,null,manager,'Assignment review');continue;}\nlet contacted=acts.some(x=>x.lead_id===l.id&&x.salesperson_id&&x.activity_status==='completed'&&['phone','whatsapp','email','in_person'].includes(x.contact_method)&&x.outcome&&x.outcome!=='repeat_enquiry');\nif(!contacted&&now>=deadline(a.assigned_at,({high:15,medium:60,low:240})[p]||120)){emit(l,'first_contact_review',a.id,s?.id||null,manager,'Pending customer contact');if(available(s))emit(l,'first_contact_overdue',a.id,s.id,s.telegram_chat_id,'Contact when available');}\nfor(const f of acts.filter(x=>x.lead_id===l.id&&x.followup_status==='pending'&&x.next_action_due_at)){let m=DateTime.fromISO(f.next_action_due_at).diff(now,'minutes').minutes;if(m<=15){let type=m<=0?'followup_overdue':'followup_upcoming';if(available(s))emit(l,type,f.id,s.id,s.telegram_chat_id,'Confirmed follow-up');else if(m<=0)emit(l,type,f.id,s?.id||null,manager,'Follow-up review');}}\nfor(const v of visits.filter(x=>x.lead_id===l.id&&x.status==='scheduled')){let m=DateTime.fromISO(v.scheduled_at).diff(now,'minutes').minutes;if(m<=30){let vs=staff.find(x=>x.id===v.salesperson_id);emit(l,m<=0?'site_visit_review':'site_visit_upcoming',v.id,v.salesperson_id,m>0&&available(vs)?vs.telegram_chat_id:manager,'Site visit review');}}\n}return [...groups.values()].flatMap(g=>{let out=[];for(let i=0;i<g.lines.length;i+=20)out.push({json:{chat:g.chat,records:g.records.slice(i,i+20),message:'CRM — customer service review\\n'+g.lines.slice(i,i+20).join('\\n')+'\\nReview in CRM. No automatic reassignment.'}});return out;});"
+      },
+      "name": "Build consolidated reminders",
+      "id": "7f0383b0-55f4-4895-9859-04fdbac84991",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        1680,
+        0
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1920,
+        0
+      ],
+      "id": "a1df7237-e0b1-4c82-b47b-a44b4086c718",
+      "name": "Send Telegram",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().flatMap((item,i)=>{const g=$('Build consolidated reminders').itemMatching(i).json;return g.records.map(r=>({json:r}));});"
+      },
+      "name": "Expand successful records",
+      "id": "6bfe946a-4e05-46ac-b916-a2cff6e77d30",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        2160,
+        0
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "tableId": "reminder_logs",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "lead_id",
+              "fieldValue": "={{ $json.lead_id }}"
+            },
+            {
+              "fieldId": "salesperson_id",
+              "fieldValue": "={{ $json.salesperson_id }}"
+            },
+            {
+              "fieldId": "reminder_type",
+              "fieldValue": "={{ $json.reminder_type }}"
+            },
+            {
+              "fieldId": "reference_id",
+              "fieldValue": "={{ $json.reference_id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        0
+      ],
+      "id": "884c2da6-b9a4-4fd0-b939-e6bd107bc4b3",
+      "name": "Save reminder_logs",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().flatMap((item,i)=>{const g=$('Build consolidated reminders').itemMatching(i).json;return g.records.map(r=>({json:{lead_id:r.lead_id,channel:'telegram',error_message:String(item.json.error?.message||item.json.error||'Telegram delivery failed')}}));});"
+      },
+      "name": "Expand failed records",
+      "id": "b1c8f8ce-c8a1-4cf4-8e25-1473949db6a9",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        2640,
+        0
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "tableId": "notification_failures",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "lead_id",
+              "fieldValue": "={{ $json.lead_id }}"
+            },
+            {
+              "fieldId": "channel",
+              "fieldValue": "={{ $json.channel }}"
+            },
+            {
+              "fieldId": "error_message",
+              "fieldValue": "={{ $json.error_message }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2880,
+        0
+      ],
+      "id": "c264249a-bebc-4537-9032-9e12f53d5e2d",
+      "name": "Save notification_failures",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "connections": {
+    "Business hours schedule": {
+      "main": [
+        [
+          {
+            "node": "leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "leads": {
+      "main": [
+        [
+          {
+            "node": "lead_assignments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "lead_assignments": {
+      "main": [
+        [
+          {
+            "node": "lead_activities",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "lead_activities": {
+      "main": [
+        [
+          {
+            "node": "salespersons",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "salespersons": {
+      "main": [
+        [
+          {
+            "node": "reminder_logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "reminder_logs": {
+      "main": [
+        [
+          {
+            "node": "site_visits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "site_visits": {
+      "main": [
+        [
+          {
+            "node": "Build consolidated reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build consolidated reminders": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Telegram": {
+      "main": [
+        [
+          {
+            "node": "Expand successful records",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Expand failed records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expand successful records": {
+      "main": [
+        [
+          {
+            "node": "Save reminder_logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expand failed records": {
+      "main": [
+        [
+          {
+            "node": "Save notification_failures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "active": false
+}
