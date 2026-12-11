@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import type { SafeStaffMember } from '@/types/database';
+import { useCrmRuntime } from '@/lib/crm-runtime';
 import { AvailabilityControl } from '@/components/layout/AvailabilityControl';
 import { Badge } from '@/components/ui/Badge';
 
@@ -30,14 +31,17 @@ interface NavItem {
 export function CrmShell({
   staff,
   serverNowMs,
+  banner,
   children,
 }: {
   staff: SafeStaffMember;
   serverNowMs?: number;
+  banner?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const runtime = useCrmRuntime();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -73,6 +77,10 @@ export function CrmShell({
   }, []);
 
   async function handleLogout() {
+    if (runtime.isDemo) {
+      router.push('/login');
+      return;
+    }
     setLoggingOut(true);
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
@@ -112,15 +120,16 @@ export function CrmShell({
           {isManager ? 'Management' : 'Workspace'}
         </p>
         {navItems.map((item) => {
+          const targetHref = runtime.href(item.href);
           const active =
             item.href === '/'
-              ? pathname === '/'
-              : pathname === item.href || pathname.startsWith(`${item.href}/`);
+              ? pathname === targetHref
+              : pathname === targetHref || pathname.startsWith(`${targetHref}/`);
           const Icon = item.icon;
           return (
             <Link
               key={item.href}
-              href={item.href}
+              href={targetHref}
               onClick={() => setMobileOpen(false)}
               className={`group flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                 active
@@ -159,7 +168,7 @@ export function CrmShell({
           className="flex w-full items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-60"
         >
           <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-          {loggingOut ? 'Signing out...' : 'Sign out'}
+          {runtime.isDemo ? 'Exit Demo' : loggingOut ? 'Signing out...' : 'Sign out'}
         </button>
       </div>
     </div>
@@ -212,6 +221,8 @@ export function CrmShell({
             />
           </div>
         </header>
+
+        {banner}
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">{children}</main>
       </div>

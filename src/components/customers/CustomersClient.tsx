@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Search } from 'lucide-react';
+import { useCrmRuntime } from '@/lib/crm-runtime';
 import { formatIST } from '@/lib/format';
 import type { CustomerRow, LeadRow } from '@/types/database';
 import { LeadStatusBadge, PriorityBadge } from '@/components/ui/Badge';
@@ -17,6 +18,7 @@ export function CustomersClient({
   customers: CustomerRow[];
   leads: LeadRow[];
 }) {
+  const runtime = useCrmRuntime();
   const [search, setSearch] = useState('');
 
   const leadsByCustomer = useMemo(() => {
@@ -94,7 +96,7 @@ export function CustomersClient({
                             {customerLeads.map((l) => (
                               <Link
                                 key={l.id}
-                                href={`/leads/${l.id}`}
+                                href={runtime.href(`/leads/${l.id}`)}
                                 className="inline-flex flex-wrap items-center gap-1.5 text-blue-700 hover:text-blue-800 hover:underline"
                               >
                                 <span className="font-medium">

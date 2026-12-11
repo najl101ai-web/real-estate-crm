@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Ban } from 'lucide-react';
 import { LEAD_STATUSES } from '@/lib/constants';
+import { performCrmMutation, useCrmRuntime } from '@/lib/crm-runtime';
 import { humanizeCode } from '@/lib/format';
 import { AlertBanner } from '@/components/ui/Feedback';
 import { LeadStatusBadge } from '@/components/ui/Badge';
@@ -22,6 +23,7 @@ export function LeadStatusPanel({
   canEdit: boolean;
 }) {
   const router = useRouter();
+  const runtime = useCrmRuntime();
   const [status, setStatus] = useState(initialStatus);
   const [doNotContact, setDoNotContact] = useState(initialDoNotContact);
   const [saving, setSaving] = useState(false);
@@ -37,22 +39,19 @@ export function LeadStatusPanel({
     setFeedback(null);
 
     try {
-      const res = await fetch('/api/rpc/leads/status', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          lead_id: leadId,
-          status: isKnownStatus ? status : undefined,
-          do_not_contact: doNotContact,
-        }),
+      const result = await performCrmMutation(runtime, '/api/rpc/leads/status', 'PATCH', {
+        lead_id: leadId,
+        status: isKnownStatus ? status : undefined,
+        do_not_contact: doNotContact,
       });
-      const json = (await res.json()) as { ok?: boolean; message?: string };
-      if (!res.ok || !json.ok) {
-        setFeedback({ tone: 'error', message: json.message ?? 'Could not update lead status.' });
+      if (!result.ok) {
+        setFeedback({ tone: 'error', message: result.message ?? 'Could not update lead status.' });
         return;
       }
       setFeedback({ tone: 'success', message: 'Lead status and opt-out settings saved.' });
-      router.refresh();
+      if (!runtime.isDemo) {
+        router.refresh();
+      }
     } catch {
       setFeedback({ tone: 'error', message: 'Network error updating lead status.' });
     } finally {

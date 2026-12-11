@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CONTACT_OUTCOMES, STAFF_ACTIVITY_TYPES } from '@/lib/constants';
+import { performCrmMutation, useCrmRuntime } from '@/lib/crm-runtime';
 import { computeDailyStaffCounts } from '@/lib/domain';
 import { formatIST, getTodayISTDateString, humanizeCode, toISTDateString } from '@/lib/format';
 import type {
@@ -40,6 +41,7 @@ export function ActivityClient({
   customers: CustomerRow[];
 }) {
   const router = useRouter();
+  const runtime = useCrmRuntime();
   const [istDate, setIstDate] = useState(getTodayISTDateString());
   const [staffFilter, setStaffFilter] = useState('all');
 
@@ -120,19 +122,19 @@ export function ActivityClient({
     setFeedback(null);
 
     try {
-      const res = await fetch('/api/rpc/staff-activities', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ activity_type: activityType, description }),
+      const result = await performCrmMutation(runtime, '/api/rpc/staff-activities', 'POST', {
+        activity_type: activityType,
+        description,
       });
-      const json = (await res.json()) as { ok?: boolean; message?: string };
-      if (!res.ok || !json.ok) {
-        setFeedback({ tone: 'error', message: json.message ?? 'Could not start activity.' });
+      if (!result.ok) {
+        setFeedback({ tone: 'error', message: result.message ?? 'Could not start activity.' });
         return;
       }
       setDescription('');
       setFeedback({ tone: 'success', message: 'General staff activity started.' });
-      router.refresh();
+      if (!runtime.isDemo) {
+        router.refresh();
+      }
     } catch {
       setFeedback({ tone: 'error', message: 'Network error starting staff activity.' });
     } finally {
@@ -155,25 +157,22 @@ export function ActivityClient({
         : null;
 
     try {
-      const res = await fetch('/api/rpc/interactions', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          activity_id: act.id,
-          activity_status: status,
-          outcome,
-        }),
+      const result = await performCrmMutation(runtime, '/api/rpc/interactions', 'PATCH', {
+        activity_id: act.id,
+        activity_status: status,
+        outcome,
       });
-      const json = (await res.json()) as { ok?: boolean; message?: string };
-      if (!res.ok || !json.ok) {
+      if (!result.ok) {
         setFeedback({
           tone: 'error',
-          message: json.message ?? 'Could not finalize ongoing lead activity.',
+          message: result.message ?? 'Could not finalize ongoing lead activity.',
         });
         return;
       }
       setFeedback({ tone: 'success', message: `Ongoing lead activity marked ${status}.` });
-      router.refresh();
+      if (!runtime.isDemo) {
+        router.refresh();
+      }
     } catch {
       setFeedback({ tone: 'error', message: 'Network error updating lead activity.' });
     } finally {
@@ -185,18 +184,18 @@ export function ActivityClient({
     setBusyId(id);
     setFeedback(null);
     try {
-      const res = await fetch('/api/rpc/staff-activities', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ activity_id: id, status }),
+      const result = await performCrmMutation(runtime, '/api/rpc/staff-activities', 'PATCH', {
+        activity_id: id,
+        status,
       });
-      const json = (await res.json()) as { ok?: boolean; message?: string };
-      if (!res.ok || !json.ok) {
-        setFeedback({ tone: 'error', message: json.message ?? 'Could not update activity.' });
+      if (!result.ok) {
+        setFeedback({ tone: 'error', message: result.message ?? 'Could not update activity.' });
         return;
       }
       setFeedback({ tone: 'success', message: `General activity marked ${status}.` });
-      router.refresh();
+      if (!runtime.isDemo) {
+        router.refresh();
+      }
     } catch {
       setFeedback({ tone: 'error', message: 'Network error updating activity.' });
     } finally {
@@ -476,7 +475,7 @@ export function ActivityClient({
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <Link
-                        href={`/leads/${act.lead_id}`}
+                        href={runtime.href(`/leads/${act.lead_id}`)}
                         className="font-semibold text-blue-700 hover:text-blue-800 hover:underline"
                       >
                         {customer?.full_name ?? 'Lead'}

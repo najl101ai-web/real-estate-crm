@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Ban, Plus, RefreshCw, Search } from 'lucide-react';
 import { LEAD_STATUSES, PRIORITY_OPTIONS } from '@/lib/constants';
+import { useCrmRuntime } from '@/lib/crm-runtime';
 import { hasValidFirstContact, isTerminalLead } from '@/lib/domain';
 import { formatBudgetRange, formatIST, humanizeCode } from '@/lib/format';
 import type {
@@ -36,6 +37,7 @@ export function LeadsWorkspace({
   initialOwnerFilter?: string;
 }) {
   const router = useRouter();
+  const runtime = useCrmRuntime();
   const [search, setSearch] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -90,7 +92,9 @@ export function LeadsWorkspace({
 
   function handleRefresh() {
     setRefreshing(true);
-    router.refresh();
+    if (!runtime.isDemo) {
+      router.refresh();
+    }
     setTimeout(() => setRefreshing(false), 600);
   }
 
@@ -183,8 +187,16 @@ export function LeadsWorkspace({
       {intakeNotice && (
         <AlertBanner
           tone="info"
-          title="Lead submitted to n8n intake workflow (not yet directly saved)"
-          message={`${intakeNotice} Use Refresh to verify once workflow execution completes.`}
+          title={
+            runtime.isDemo
+              ? 'Synthetic lead added to browser-local demo state'
+              : 'Lead submitted to n8n intake workflow (not yet directly saved)'
+          }
+          message={
+            runtime.isDemo
+              ? intakeNotice
+              : `${intakeNotice} Use Refresh to verify once workflow execution completes.`
+          }
         />
       )}
 
@@ -296,7 +308,7 @@ export function LeadsWorkspace({
                     <tr key={lead.id} className="hover:bg-slate-50/80">
                       <td className="px-4 py-3.5 align-top">
                         <Link
-                          href={`/leads/${lead.id}`}
+                          href={runtime.href(`/leads/${lead.id}`)}
                           className="font-semibold text-blue-700 hover:text-blue-800 hover:underline"
                         >
                           {customer?.full_name ?? 'Customer'}
@@ -370,8 +382,10 @@ export function LeadsWorkspace({
           onClose={() => setIntakeOpen(false)}
           onSubmitted={(msg) => {
             setIntakeNotice(msg);
-            setPollingSeconds(30);
-            router.refresh();
+            if (!runtime.isDemo) {
+              setPollingSeconds(30);
+              router.refresh();
+            }
           }}
         />
       )}

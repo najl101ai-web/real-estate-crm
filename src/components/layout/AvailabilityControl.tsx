@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Clock, AlertTriangle } from 'lucide-react';
 import { AVAILABILITY_STATUSES } from '@/lib/constants';
+import { performCrmMutation, useCrmRuntime } from '@/lib/crm-runtime';
 import { formatIST, isAvailabilityStale } from '@/lib/format';
 import { AvailabilityBadge } from '@/components/ui/Badge';
 
@@ -17,6 +18,7 @@ export function AvailabilityControl({
   initialNowMs?: number;
 }) {
   const router = useRouter();
+  const runtime = useCrmRuntime();
   const [status, setStatus] = useState(initialStatus);
   const [updatedAt, setUpdatedAt] = useState(initialUpdatedAt);
   const [nowMs, setNowMs] = useState<number>(() => initialNowMs ?? Date.now());
@@ -36,25 +38,22 @@ export function AvailabilityControl({
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch('/api/rpc/availability', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ availability_status: nextStatus }),
-      });
-      const json = (await res.json()) as {
-        ok?: boolean;
-        message?: string;
-        data?: { availability_status?: string; availability_updated_at?: string };
-      };
-      if (!res.ok || !json.ok) {
-        setError(json.message ?? 'Could not update availability');
+      const result = await performCrmMutation<{
+        availability_status?: string;
+        availability_updated_at?: string;
+      }>(runtime, '/api/rpc/availability', 'POST', { availability_status: nextStatus });
+
+      if (!result.ok) {
+        setError(result.message ?? 'Could not update availability');
         return;
       }
       const clientNow = Date.now();
       setNowMs(clientNow);
-      setStatus(json.data?.availability_status ?? nextStatus);
-      setUpdatedAt(json.data?.availability_updated_at ?? new Date(clientNow).toISOString());
-      router.refresh();
+      setStatus(result.data?.availability_status ?? nextStatus);
+      setUpdatedAt(result.data?.availability_updated_at ?? new Date(clientNow).toISOString());
+      if (!runtime.isDemo) {
+        router.refresh();
+      }
     } catch {
       setError('Network error while updating availability');
     } finally {

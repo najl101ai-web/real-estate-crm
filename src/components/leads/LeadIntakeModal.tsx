@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { PROPERTY_TYPES, TIMELINE_OPTIONS } from '@/lib/constants';
+import { performCrmMutation, useCrmRuntime } from '@/lib/crm-runtime';
 import { AlertBanner } from '@/components/ui/Feedback';
 
 export function LeadIntakeModal({
@@ -14,6 +15,7 @@ export function LeadIntakeModal({
   onClose: () => void;
   onSubmitted: (message: string) => void;
 }) {
+  const runtime = useCrmRuntime();
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -35,26 +37,21 @@ export function LeadIntakeModal({
     setError(null);
 
     try {
-      const res = await fetch('/api/leads/intake', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          full_name: fullName,
-          phone,
-          email: email.trim() || null,
-          lead_source: leadSource.trim() || null,
-          property_type: propertyType.trim() || null,
-          preferred_location: preferredLocation.trim() || null,
-          budget_min: budgetMin.trim() ? Number(budgetMin) : null,
-          budget_max: budgetMax.trim() ? Number(budgetMax) : null,
-          purchase_timeline: purchaseTimeline.trim() || null,
-          requirements_notes: requirementsNotes.trim() || null,
-        }),
+      const result = await performCrmMutation(runtime, '/api/leads/intake', 'POST', {
+        full_name: fullName,
+        phone,
+        email: email.trim() || null,
+        lead_source: leadSource.trim() || null,
+        property_type: propertyType.trim() || null,
+        preferred_location: preferredLocation.trim() || null,
+        budget_min: budgetMin.trim() ? Number(budgetMin) : null,
+        budget_max: budgetMax.trim() ? Number(budgetMax) : null,
+        purchase_timeline: purchaseTimeline.trim() || null,
+        requirements_notes: requirementsNotes.trim() || null,
       });
 
-      const json = (await res.json()) as { ok?: boolean; message?: string };
-      if (!res.ok || !json.ok) {
-        setError(json.message ?? 'Lead intake submission failed.');
+      if (!result.ok) {
+        setError(result.message ?? 'Lead intake submission failed.');
         return;
       }
 
@@ -68,7 +65,7 @@ export function LeadIntakeModal({
       setPurchaseTimeline('');
       setRequirementsNotes('');
       onSubmitted(
-        json.message ??
+        result.message ??
           'Submitted to intake workflow. Refresh leads shortly to confirm creation; check n8n if processing fails.',
       );
       onClose();
@@ -93,8 +90,9 @@ export function LeadIntakeModal({
               Submit New Lead Intake
             </h2>
             <p className="mt-1 text-xs leading-5 text-slate-500">
-              Dispatches synthetic enquiry data to the n8n intake workflow for deduplication,
-              qualification, and priority scoring.
+              {runtime.isDemo
+                ? 'Demo Mode: Live n8n intake, email, and Telegram alerts are disabled. Submitting saves a synthetic lead directly to your browser-local state.'
+                : 'Dispatches synthetic enquiry data to the n8n intake workflow for deduplication, qualification, and priority scoring.'}
             </p>
           </div>
           <button
@@ -277,7 +275,13 @@ export function LeadIntakeModal({
               disabled={submitting}
               className="inline-flex h-9 items-center justify-center rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {submitting ? 'Submitting to n8n...' : 'Submit to Intake Workflow'}
+              {submitting
+                ? runtime.isDemo
+                  ? 'Adding synthetic lead...'
+                  : 'Submitting to n8n...'
+                : runtime.isDemo
+                  ? 'Add Synthetic Demo Lead'
+                  : 'Submit to Intake Workflow'}
             </button>
           </div>
         </form>

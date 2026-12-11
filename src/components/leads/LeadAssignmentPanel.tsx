@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, UserCheck } from 'lucide-react';
+import { performCrmMutation, useCrmRuntime } from '@/lib/crm-runtime';
 import { formatIST } from '@/lib/format';
 import type { LeadAssignmentRow, SafeStaffMember } from '@/types/database';
 import { AlertBanner } from '@/components/ui/Feedback';
@@ -28,6 +29,7 @@ export function LeadAssignmentPanel({
   pendingVisitReviewCount: number;
 }) {
   const router = useRouter();
+  const runtime = useCrmRuntime();
   const [selectedStaffId, setSelectedStaffId] = useState(activeAssignment?.salesperson_id ?? '');
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
@@ -42,29 +44,25 @@ export function LeadAssignmentPanel({
     setSaving(true);
     setFeedback(null);
     try {
-      const res = await fetch('/api/rpc/assign', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const result = await performCrmMutation<{ action?: string; pending_visit_review_count?: number }>(
+        runtime,
+        '/api/rpc/assign',
+        'POST',
+        {
           lead_id: leadId,
           salesperson_id: targetId,
           assignment_reason: reason.trim() || null,
-        }),
-      });
-      const json = (await res.json()) as {
-        ok?: boolean;
-        message?: string;
-        data?: { action?: string; pending_visit_review_count?: number };
-      };
-      if (!res.ok || !json.ok) {
-        setFeedback({ tone: 'error', message: json.message ?? 'Assignment failed.' });
+        },
+      );
+      if (!result.ok) {
+        setFeedback({ tone: 'error', message: result.message ?? 'Assignment failed.' });
         return;
       }
 
-      if (json.data?.action === 'noop') {
+      if (result.data?.action === 'noop') {
         setFeedback({ tone: 'info', message: 'Lead is already assigned to this staff member.' });
       } else {
-        const reviewCount = json.data?.pending_visit_review_count ?? 0;
+        const reviewCount = result.data?.pending_visit_review_count ?? 0;
         const suffix =
           reviewCount > 0
             ? ` ${reviewCount} scheduled/ongoing site visit(s) still belong to the prior owner — review below.`
@@ -77,7 +75,9 @@ export function LeadAssignmentPanel({
         setSelectedStaffId(targetId ?? '');
         setReason('');
       }
-      router.refresh();
+      if (!runtime.isDemo) {
+        router.refresh();
+      }
     } catch {
       setFeedback({ tone: 'error', message: 'Network error while updating assignment.' });
     } finally {

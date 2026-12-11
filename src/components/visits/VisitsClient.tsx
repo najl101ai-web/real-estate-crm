@@ -4,6 +4,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { VISIT_OUTCOMES, VISIT_STATUSES } from '@/lib/constants';
+import { performCrmMutation, useCrmRuntime } from '@/lib/crm-runtime';
 import { canActorMutateSiteVisit, canScheduleOutreach, isVisitNeedingReview } from '@/lib/domain';
 import {
   formatIST,
@@ -50,6 +51,7 @@ export function VisitsClient({
   serverNowMs?: number;
 }) {
   const router = useRouter();
+  const runtime = useCrmRuntime();
   const [statusFilter, setStatusFilter] = useState('active');
   const [leadId, setLeadId] = useState('');
   const [propertyId, setPropertyId] = useState('');
@@ -154,13 +156,16 @@ export function VisitsClient({
 
     try {
       const ownerId = activeOwnerByLead.get(effectiveLeadId);
-      const result = await submitSiteVisitSchedule({
+      const body = {
         ...validation.payload,
         salesperson_id: isManager ? (ownerId ?? currentStaffId) : currentStaffId,
-      });
+      };
+      const result = runtime.isDemo
+        ? await performCrmMutation(runtime, '/api/rpc/site-visits', 'POST', body)
+        : await submitSiteVisitSchedule(body);
 
       if (!result.ok) {
-        setFeedback({ tone: 'error', message: result.message });
+        setFeedback({ tone: 'error', message: result.message ?? 'Could not schedule site visit.' });
         return;
       }
 
@@ -169,8 +174,10 @@ export function VisitsClient({
       setScheduledLocal('');
       setNotes('');
       setFieldErrors({});
-      setFeedback({ tone: 'success', message: result.message });
-      router.refresh();
+      setFeedback({ tone: 'success', message: result.message ?? 'Site visit scheduled.' });
+      if (!runtime.isDemo) {
+        router.refresh();
+      }
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -184,18 +191,18 @@ export function VisitsClient({
     setBusyId(visit.id);
     setFeedback(null);
     try {
-      const res = await fetch('/api/rpc/site-visits', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ visit_id: visit.id, ...payload }),
+      const result = await performCrmMutation(runtime, '/api/rpc/site-visits', 'PATCH', {
+        visit_id: visit.id,
+        ...payload,
       });
-      const json = (await res.json()) as { ok?: boolean; message?: string };
-      if (!res.ok || !json.ok) {
-        setFeedback({ tone: 'error', message: json.message ?? 'Could not update site visit.' });
+      if (!result.ok) {
+        setFeedback({ tone: 'error', message: result.message ?? 'Could not update site visit.' });
         return;
       }
       setFeedback({ tone: 'success', message: 'Site visit updated.' });
-      router.refresh();
+      if (!runtime.isDemo) {
+        router.refresh();
+      }
     } catch {
       setFeedback({ tone: 'error', message: 'Network error updating site visit.' });
     } finally {
@@ -386,7 +393,7 @@ export function VisitsClient({
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
-                        href={`/leads/${visit.lead_id}`}
+                        href={runtime.href(`/leads/${visit.lead_id}`)}
                         className="text-sm font-semibold text-blue-700 hover:text-blue-800 hover:underline"
                       >
                         {customer?.full_name ?? 'Lead'}

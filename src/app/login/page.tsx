@@ -1,8 +1,9 @@
 'use client';
 
 import React, { Suspense, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Building2, Lock, Mail, ShieldCheck } from 'lucide-react';
+import { Building2, Compass, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { AlertBanner } from '@/components/ui/Feedback';
 
@@ -138,6 +139,26 @@ function LoginForm() {
             {loading ? 'Signing in...' : 'Sign in'}
           </button>
         </form>
+
+        <div className="my-5 flex items-center gap-3">
+          <div className="h-px flex-1 bg-slate-200" />
+          <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+            Public Portfolio Preview
+          </span>
+          <div className="h-px flex-1 bg-slate-200" />
+        </div>
+
+        <Link
+          href="/demo"
+          className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-2xs transition hover:border-slate-400 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+        >
+          <Compass className="h-4 w-4 text-blue-600" aria-hidden="true" />
+          Explore Demo
+        </Link>
+        <p className="mt-2 text-center text-[11px] leading-relaxed text-slate-500">
+          Interactive sandbox using synthetic, browser-local data. Live AI and automations are
+          disabled.
+        </p>
       </div>
 
       <p className="flex items-center justify-center gap-1.5 text-center text-xs text-slate-500">

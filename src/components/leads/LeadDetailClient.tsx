@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Ban, Phone, Mail } from 'lucide-react';
+import { useCrmRuntime } from '@/lib/crm-runtime';
 import { canScheduleOutreach, hasValidFirstContact, isVisitNeedingReview } from '@/lib/domain';
 import { formatBudgetRange, formatIST, humanizeCode } from '@/lib/format';
 import type {
@@ -47,6 +48,7 @@ export function LeadDetailClient({
   timelineLoadError?: string | null;
   serverNowMs?: number;
 }) {
+  const runtime = useCrmRuntime();
   const availableProperties = properties.filter((p) => p.availability_status === 'available');
   const [selectedPropertyId, setSelectedPropertyId] = useState<string>(
     () => availableProperties[0]?.id ?? '',
@@ -73,7 +75,7 @@ export function LeadDetailClient({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link
-            href="/leads"
+            href={runtime.href('/leads')}
             className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Back to Leads

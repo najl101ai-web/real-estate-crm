@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Ban } from 'lucide-react';
+import { performCrmMutation, useCrmRuntime } from '@/lib/crm-runtime';
 import { isTerminalLead } from '@/lib/domain';
 import { formatIST, humanizeCode } from '@/lib/format';
 import type {
@@ -38,6 +39,7 @@ export function FollowupsClient({
   serverNowMs: number;
 }) {
   const router = useRouter();
+  const runtime = useCrmRuntime();
   const [statusFilter, setStatusFilter] = useState<'pending' | 'completed' | 'cancelled' | 'all'>(
     'pending',
   );
@@ -74,21 +76,21 @@ export function FollowupsClient({
     setBusyId(activityId);
     setFeedback(null);
     try {
-      const res = await fetch('/api/rpc/followups', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ activity_id: activityId, followup_status: nextStatus }),
+      const result = await performCrmMutation(runtime, '/api/rpc/followups', 'PATCH', {
+        activity_id: activityId,
+        followup_status: nextStatus,
       });
-      const json = (await res.json()) as { ok?: boolean; message?: string };
-      if (!res.ok || !json.ok) {
-        setFeedback({ tone: 'error', message: json.message ?? 'Could not update follow-up.' });
+      if (!result.ok) {
+        setFeedback({ tone: 'error', message: result.message ?? 'Could not update follow-up.' });
         return;
       }
       setFeedback({
         tone: 'success',
         message: `Follow-up marked ${nextStatus}. Lead status remains manual.`,
       });
-      router.refresh();
+      if (!runtime.isDemo) {
+        router.refresh();
+      }
     } catch {
       setFeedback({ tone: 'error', message: 'Network error updating follow-up.' });
     } finally {
@@ -149,7 +151,7 @@ export function FollowupsClient({
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
-                      href={`/leads/${item.lead_id}`}
+                      href={runtime.href(`/leads/${item.lead_id}`)}
                       className="text-sm font-semibold text-blue-700 hover:text-blue-800 hover:underline"
                     >
                       {customer?.full_name ?? 'Lead'}

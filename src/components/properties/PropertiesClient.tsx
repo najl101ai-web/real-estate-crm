@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Edit2, Plus, Search, X } from 'lucide-react';
 import { PROPERTY_STATUSES, PROPERTY_TYPES } from '@/lib/constants';
+import { performCrmMutation, useCrmRuntime } from '@/lib/crm-runtime';
 import { formatINR, formatIST } from '@/lib/format';
 import type { PropertyRow } from '@/types/database';
 import { PropertyStatusBadge } from '@/components/ui/Badge';
@@ -19,6 +20,7 @@ export function PropertiesClient({
   properties: PropertyRow[];
 }) {
   const router = useRouter();
+  const runtime = useCrmRuntime();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
@@ -92,10 +94,11 @@ export function PropertiesClient({
     setModalError(null);
 
     try {
-      const res = await fetch('/api/rpc/properties', {
-        method: editing ? 'PATCH' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const result = await performCrmMutation(
+        runtime,
+        '/api/rpc/properties',
+        editing ? 'PATCH' : 'POST',
+        {
           ...(editing ? { property_id: editing.id } : {}),
           property_name: propertyName,
           property_type: propertyType,
@@ -105,15 +108,16 @@ export function PropertiesClient({
           description: description.trim() || null,
           features: features.trim() || null,
           availability_status: availabilityStatus,
-        }),
-      });
-      const json = (await res.json()) as { ok?: boolean; message?: string };
-      if (!res.ok || !json.ok) {
-        setModalError(json.message ?? 'Could not save property.');
+        },
+      );
+      if (!result.ok) {
+        setModalError(result.message ?? 'Could not save property.');
         return;
       }
       setModalOpen(false);
-      router.refresh();
+      if (!runtime.isDemo) {
+        router.refresh();
+      }
     } catch {
       setModalError('Network error saving property.');
     } finally {

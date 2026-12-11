@@ -9,6 +9,7 @@ import {
   CONTACT_OUTCOMES,
   LEAD_ACTIVITY_TYPES,
 } from '@/lib/constants';
+import { performCrmMutation, useCrmRuntime } from '@/lib/crm-runtime';
 import { formatIST, fromDatetimeLocalISTToUTC, humanizeCode } from '@/lib/format';
 import type { AiAnalysisResult, LeadActivityRow } from '@/types/database';
 import { AlertBanner } from '@/components/ui/Feedback';
@@ -33,6 +34,7 @@ export function LeadInteractionPanel({
   serverNowMs?: number;
 }) {
   const router = useRouter();
+  const runtime = useCrmRuntime();
 
   // Manual interaction form state
   const [contactMethod, setContactMethod] = useState('phone');
@@ -67,6 +69,11 @@ export function LeadInteractionPanel({
   const isContactChannel = ['phone', 'whatsapp', 'email', 'in_person'].includes(contactMethod);
 
   async function handleAnalyzeAi() {
+    if (runtime.isDemo) {
+      setAiMessage('Live AI processing is disabled in the public portfolio demo.');
+      return;
+    }
+
     const text = (aiNotes.trim() || notes.trim()).slice(0, 8000);
     if (!text) {
       setAiMessage('Enter synthetic notes first to run advisory AI analysis.');
@@ -154,25 +161,20 @@ export function LeadInteractionPanel({
     }
 
     try {
-      const res = await fetch('/api/rpc/interactions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          lead_id: leadId,
-          contact_method: contactMethod,
-          activity_type: activityType,
-          activity_status: activityStatus,
-          outcome: isContactChannel && activityStatus === 'completed' ? outcome : outcome || null,
-          notes: notes.trim() || null,
-          followup_status: confirmFollowup ? 'pending' : 'none',
-          next_action: confirmFollowup ? nextAction.trim() : null,
-          next_action_due_at: nextDueUTC,
-        }),
+      const result = await performCrmMutation(runtime, '/api/rpc/interactions', 'POST', {
+        lead_id: leadId,
+        contact_method: contactMethod,
+        activity_type: activityType,
+        activity_status: activityStatus,
+        outcome: isContactChannel && activityStatus === 'completed' ? outcome : outcome || null,
+        notes: notes.trim() || null,
+        followup_status: confirmFollowup ? 'pending' : 'none',
+        next_action: confirmFollowup ? nextAction.trim() : null,
+        next_action_due_at: nextDueUTC,
       });
 
-      const json = (await res.json()) as { ok?: boolean; message?: string };
-      if (!res.ok || !json.ok) {
-        setSaveMessage({ tone: 'error', message: json.message ?? 'Could not save interaction.' });
+      if (!result.ok) {
+        setSaveMessage({ tone: 'error', message: result.message ?? 'Could not save interaction.' });
         return;
       }
 
@@ -180,8 +182,15 @@ export function LeadInteractionPanel({
       setConfirmFollowup(false);
       setNextAction('');
       setNextDueLocal('');
-      setSaveMessage({ tone: 'success', message: 'Interaction saved to database.' });
-      router.refresh();
+      setSaveMessage({
+        tone: 'success',
+        message: runtime.isDemo
+          ? 'Interaction saved to browser-local demo state.'
+          : 'Interaction saved to database.',
+      });
+      if (!runtime.isDemo) {
+        router.refresh();
+      }
     } catch {
       setSaveMessage({ tone: 'error', message: 'Network error while saving interaction.' });
     } finally {
@@ -204,23 +213,23 @@ export function LeadInteractionPanel({
     const updatedNotes = ongoingNotesMap[activity.id] ?? activity.notes;
 
     try {
-      const res = await fetch('/api/rpc/interactions', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          activity_id: activity.id,
-          activity_status: targetStatus,
-          outcome: targetStatus === 'completed' ? chosenOutcome : null,
-          notes: updatedNotes ?? null,
-        }),
+      const result = await performCrmMutation(runtime, '/api/rpc/interactions', 'PATCH', {
+        activity_id: activity.id,
+        activity_status: targetStatus,
+        outcome: targetStatus === 'completed' ? chosenOutcome : null,
+        notes: updatedNotes ?? null,
       });
-      const json = (await res.json()) as { ok?: boolean; message?: string };
-      if (!res.ok || !json.ok) {
-        setSaveMessage({ tone: 'error', message: json.message ?? 'Could not update ongoing activity.' });
+      if (!result.ok) {
+        setSaveMessage({
+          tone: 'error',
+          message: result.message ?? 'Could not update ongoing activity.',
+        });
         return;
       }
       setSaveMessage({ tone: 'success', message: `Ongoing activity marked ${targetStatus}.` });
-      router.refresh();
+      if (!runtime.isDemo) {
+        router.refresh();
+      }
     } catch {
       setSaveMessage({ tone: 'error', message: 'Network error updating activity.' });
     } finally {
@@ -305,31 +314,52 @@ export function LeadInteractionPanel({
         <SectionCard
           title="AI Interaction Analysis (Advisory)"
           icon={<Sparkles className="h-4 w-4 text-blue-600" />}
-          actions={<Badge tone="sky">Advisory Only • No Auto-Save</Badge>}
+          actions={
+            <Badge tone={runtime.isDemo ? 'amber' : 'sky'}>
+              {runtime.isDemo ? 'Disabled in Public Demo' : 'Advisory Only • No Auto-Save'}
+            </Badge>
+          }
           className="space-y-3"
         >
-          <p className="text-xs leading-5 text-slate-600">
-            Enter <strong className="font-semibold text-slate-800">synthetic interaction notes only</strong>{' '}
-            (do not include personal identifiers). AI suggestions never automatically change lead status or schedule outreach.
-          </p>
+          {runtime.isDemo ? (
+            <AlertBanner
+              tone="info"
+              title="Live AI Processing Disabled"
+              message="Live n8n AI analysis requests are disabled in the public portfolio demo. Record manual interactions and follow-ups below using local browser state."
+            />
+          ) : (
+            <p className="text-xs leading-5 text-slate-600">
+              Enter <strong className="font-semibold text-slate-800">synthetic interaction notes only</strong>{' '}
+              (do not include personal identifiers). AI suggestions never automatically change lead status or schedule outreach.
+            </p>
+          )}
 
           <textarea
             rows={3}
             value={aiNotes}
+            disabled={runtime.isDemo}
             onChange={(e) => setAiNotes(e.target.value)}
-            placeholder="Paste synthetic call notes to extract requirements and suggested next action (or leave blank to analyze the interaction notes below)..."
+            placeholder={
+              runtime.isDemo
+                ? 'Live AI note analysis is disabled in public demo mode.'
+                : 'Paste synthetic call notes to extract requirements and suggested next action (or leave blank to analyze the interaction notes below)...'
+            }
             className={ui.input}
           />
 
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={aiLoading}
+              disabled={aiLoading || runtime.isDemo}
               onClick={handleAnalyzeAi}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/60 px-3.5 text-xs font-semibold text-blue-700 shadow-xs transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              {aiLoading ? 'Analyzing via n8n...' : 'Analyze Notes'}
+              {runtime.isDemo
+                ? 'AI Disabled in Demo'
+                : aiLoading
+                  ? 'Analyzing via n8n...'
+                  : 'Analyze Notes'}
             </button>
           </div>
 

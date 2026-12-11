@@ -4,6 +4,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CalendarClock, MapPin } from 'lucide-react';
 import { VISIT_OUTCOMES } from '@/lib/constants';
+import { performCrmMutation, useCrmRuntime } from '@/lib/crm-runtime';
 import { canActorMutateSiteVisit, isVisitNeedingReview } from '@/lib/domain';
 import {
   formatIST,
@@ -58,6 +59,7 @@ export function LeadVisitsAndFollowups({
   serverNowMs?: number;
 }) {
   const router = useRouter();
+  const runtime = useCrmRuntime();
   const propertyMap = new Map(allProperties.map((p) => [p.id, p]));
   const staffMap = new Map(staff.map((s) => [s.id, s]));
 
@@ -116,21 +118,21 @@ export function LeadVisitsAndFollowups({
     setFollowupBusyId(activityId);
     setFollowupMsg(null);
     try {
-      const res = await fetch('/api/rpc/followups', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ activity_id: activityId, followup_status: targetStatus }),
+      const result = await performCrmMutation(runtime, '/api/rpc/followups', 'PATCH', {
+        activity_id: activityId,
+        followup_status: targetStatus,
       });
-      const json = (await res.json()) as { ok?: boolean; message?: string };
-      if (!res.ok || !json.ok) {
-        setFollowupMsg({ tone: 'error', message: json.message ?? 'Follow-up update failed.' });
+      if (!result.ok) {
+        setFollowupMsg({ tone: 'error', message: result.message ?? 'Follow-up update failed.' });
         return;
       }
       setFollowupMsg({
         tone: 'success',
         message: `Follow-up marked ${targetStatus}. Lead status remains manual.`,
       });
-      router.refresh();
+      if (!runtime.isDemo) {
+        router.refresh();
+      }
     } catch {
       setFollowupMsg({ tone: 'error', message: 'Network error updating follow-up.' });
     } finally {
@@ -169,21 +171,26 @@ export function LeadVisitsAndFollowups({
     setVisitSubmitting(true);
 
     try {
-      const result = await submitSiteVisitSchedule({
+      const body = {
         ...validation.payload,
         salesperson_id: isManager ? effectiveVisitSalespersonId : currentStaffId,
-      });
+      };
+      const result = runtime.isDemo
+        ? await performCrmMutation(runtime, '/api/rpc/site-visits', 'POST', body)
+        : await submitSiteVisitSchedule(body);
 
       if (!result.ok) {
-        setVisitMsg({ tone: 'error', message: result.message });
+        setVisitMsg({ tone: 'error', message: result.message ?? 'Could not schedule site visit.' });
         return;
       }
 
       setScheduledLocal('');
       setVisitNotes('');
       setFieldErrors({});
-      setVisitMsg({ tone: 'success', message: result.message });
-      router.refresh();
+      setVisitMsg({ tone: 'success', message: result.message ?? 'Site visit scheduled.' });
+      if (!runtime.isDemo) {
+        router.refresh();
+      }
     } finally {
       submittingRef.current = false;
       setVisitSubmitting(false);
@@ -197,21 +204,18 @@ export function LeadVisitsAndFollowups({
     setVisitBusyId(visit.id);
     setVisitMsg(null);
     try {
-      const res = await fetch('/api/rpc/site-visits', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          visit_id: visit.id,
-          ...payload,
-        }),
+      const result = await performCrmMutation(runtime, '/api/rpc/site-visits', 'PATCH', {
+        visit_id: visit.id,
+        ...payload,
       });
-      const json = (await res.json()) as { ok?: boolean; message?: string };
-      if (!res.ok || !json.ok) {
-        setVisitMsg({ tone: 'error', message: json.message ?? 'Could not update site visit.' });
+      if (!result.ok) {
+        setVisitMsg({ tone: 'error', message: result.message ?? 'Could not update site visit.' });
         return;
       }
       setVisitMsg({ tone: 'success', message: 'Site visit updated.' });
-      router.refresh();
+      if (!runtime.isDemo) {
+        router.refresh();
+      }
     } catch {
       setVisitMsg({ tone: 'error', message: 'Network error updating site visit.' });
     } finally {
